@@ -1,27 +1,191 @@
-name: Build Prime Tech Systems APK
+name: Build PTS Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Create Android Project
+        run: |
+          mkdir -p app/src/main/java/com/pts/business
+          mkdir -p app/src/main/res/values
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "PTS-Business-App"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.pts.business"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.pts.business"
+                  minSdk = 23
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+          }
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#1565C0</item>
+                  <item name="android:statusBarColor">#123456</item>
+                  <item name="android:navigationBarColor">#123456</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:theme="@style/AppTheme"
+                  android:label="Prime Tech Systems"
+                  android:allowBackup="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/pts/business/MainActivity.kt <<'EOF'
+          package com.pts.business
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.graphics.Color
+          import android.view.Gravity
+          import android.widget.LinearLayout
+          import android.widget.TextView
+
+          class MainActivity : Activity() {
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val layout = LinearLayout(this)
+                  layout.orientation = LinearLayout.VERTICAL
+                  layout.setPadding(32, 40, 32, 32)
+                  layout.setBackgroundColor(Color.rgb(245, 247, 250))
+
+                  val title = TextView(this)
+                  title.text = "PRIME TECH SYSTEMS"
+                  title.textSize = 26f
+                  title.setTextColor(Color.rgb(18, 52, 86))
+                  title.gravity = Gravity.CENTER
+                  title.setPadding(0, 20, 0, 30)
+                  layout.addView(title)
+
+                  val subtitle = TextView(this)
+                  subtitle.text = "Business Management"
+                  subtitle.textSize = 18f
+                  subtitle.gravity = Gravity.CENTER
+                  subtitle.setTextColor(Color.DKGRAY)
+                  layout.addView(subtitle)
+
+                  addCard(layout, "Total Income", "AED 0", "#1565C0")
+                  addCard(layout, "Total Expenses", "AED 0", "#C62828")
+                  addCard(layout, "Net Balance", "AED 0", "#2E7D32")
+                  addCard(layout, "Projects", "0", "#6A1B9A")
+                  addCard(layout, "Clients", "0", "#EF6C00")
+                  addCard(layout, "Employees", "0", "#00838F")
+
+                  setContentView(layout)
+              }
+
+              private fun addCard(
+                  layout: LinearLayout,
+                  label: String,
+                  value: String,
+                  color: String
+              ) {
+                  val card = LinearLayout(this)
+                  card.orientation = LinearLayout.VERTICAL
+                  card.setPadding(24, 20, 24, 20)
+                  card.setBackgroundColor(Color.WHITE)
+
+                  val heading = TextView(this)
+                  heading.text = label
+                  heading.textSize = 18f
+                  heading.setTextColor(Color.parseColor(color))
+
+                  val amount = TextView(this)
+                  amount.text = value
+                  amount.textSize = 24f
+                  amount.setTextColor(Color.BLACK)
+
+                  card.addView(heading)
+                  card.addView(amount)
+
+                  val params = LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT
+                  )
+                  params.setMargins(0, 12, 0, 12)
+                  layout.addView(card, params)
+              }
+          }
+          EOF
 
       - name: Build APK
         run: gradle assembleDebug
@@ -29,5 +193,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Prime-Tech-Systems-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: PTS-Business-App-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
